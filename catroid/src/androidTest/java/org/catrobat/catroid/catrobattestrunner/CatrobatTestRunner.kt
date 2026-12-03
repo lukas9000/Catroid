@@ -46,6 +46,7 @@ import org.junit.runners.Parameterized
 import java.io.File
 import java.io.IOException
 import java.util.ArrayList
+import java.util.zip.ZipInputStream
 
 @RunWith(Parameterized::class)
 class CatrobatTestRunner {
@@ -170,6 +171,7 @@ class CatrobatTestRunner {
         grantPermissions()
 
         val projectName = assetName.replace(Constants.CATROBAT_EXTENSION, "")
+        assertProjectNameMatchesFile(projectName)
         TestUtils.deleteProjects(projectName)
         FlavoredConstants.DEFAULT_ROOT_DIRECTORY.mkdir()
         Constants.CACHE_DIRECTORY.mkdir()
@@ -181,6 +183,33 @@ class CatrobatTestRunner {
         val projectDir = File(FlavoredConstants.DEFAULT_ROOT_DIRECTORY, projectName)
         Assert.assertTrue(
             loadProject(projectDir, ApplicationProvider.getApplicationContext())
+        )
+    }
+
+    /**
+     * The runner finds the imported project by the asset's file name, so a
+     * project renamed outside Pocket Code fails here instead of later in
+     * loadProject, where the message points nowhere.
+     */
+    private fun assertProjectNameMatchesFile(projectName: String) {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val code = ZipInputStream(assets.open("$assetPath/$assetName")).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null && entry.name != "code.xml") {
+                entry = zip.nextEntry
+            }
+            if (entry == null) {
+                Assert.fail("$assetName has no code.xml")
+            }
+            zip.readBytes().toString(Charsets.UTF_8)
+        }
+
+        val name = Regex("<programName>([^<]*)</programName>").find(code)
+            ?.groupValues?.get(1)
+        Assert.assertEquals(
+            "the project name inside $assetName must match the file name",
+            projectName,
+            name
         )
     }
 
@@ -237,7 +266,7 @@ class CatrobatTestRunner {
 
         for (runNr in 1..retries) {
             baseActivityTestRule.launchActivity(null)
-            waitForReady()
+            waitForStageToEnd()
             result = baseActivityTestRule.activityResult
             if (result?.resultCode == TestResult.STAGE_ACTIVITY_TEST_SUCCESS) {
                 break
@@ -280,8 +309,14 @@ class CatrobatTestRunner {
         }
     }
 
+    /**
+     * A CLT ends the stage with FinishStage (success) or with a failed assert
+     * (failure); both leave a result and destroy the activity. If neither
+     * happens - a WaitUntil that never comes true, a missing tag, a station
+     * that does not answer - the CLT runs into this timeout.
+     */
     @Throws(InterruptedException::class)
-    private fun waitForReady() {
+    private fun waitForStageToEnd() {
         val timeout = timeoutMillis()
         val intervalMillis = 10
         var waitedFor = 0
@@ -294,9 +329,9 @@ class CatrobatTestRunner {
         }
         Assert.fail(
             """
-            Timeout after ${timeout}ms
-            Test never got into ready state - is the AssertEqualsBrick reached?
-            
+            The stage did not finish within ${timeout}ms.
+            A CLT ends with FinishStage (success) or a failed assert (failure).
+            If it does neither, it runs into this timeout.
             """.trimIndent()
         )
     }
