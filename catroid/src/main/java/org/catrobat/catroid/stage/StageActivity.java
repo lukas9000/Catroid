@@ -235,8 +235,12 @@ public class StageActivity extends AndroidApplication implements PermissionHandl
 		if (nfcTagMessage != null) {
 			Tag currentTag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
 			synchronized (StageActivity.class) {
-				NfcHandler.writeTag(currentTag, nfcTagMessage);
-				setNfcTagMessage(null);
+				// The first TAG_DISCOVERED intent can arrive before the NDEF
+				// layer is available. Only clear the pending message after a
+				// successful write so the next NDEF_DISCOVERED intent retries.
+				if (NfcHandler.writeTag(currentTag, nfcTagMessage)) {
+					setNfcTagMessage(null);
+				}
 			}
 		}
 	}
