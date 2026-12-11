@@ -148,25 +148,32 @@ public final class NfcHandler {
 		return sb.toString();
 	}
 
-	public static void writeTag(Tag tag, NdefMessage message) {
-		if (tag != null) {
-			try {
-				Ndef ndefTag = Ndef.get(tag);
-				if (ndefTag == null) {
-					NdefFormatable nForm = NdefFormatable.get(tag);
-					if (nForm != null) {
-						nForm.connect();
-						nForm.format(message);
-						nForm.close();
-					}
-				} else {
-					ndefTag.connect();
-					ndefTag.writeNdefMessage(message);
-					ndefTag.close();
+	public static boolean writeTag(Tag tag, NdefMessage message) {
+		if (tag == null) {
+			return false;
+		}
+		try {
+			Ndef ndefTag = Ndef.get(tag);
+			if (ndefTag == null) {
+				NdefFormatable nForm = NdefFormatable.get(tag);
+				if (nForm == null) {
+					// The first TAG_DISCOVERED intent can arrive before the NDEF
+					// layer is available. Keep the pending message so the next
+					// NDEF_DISCOVERED intent can write it.
+					return false;
 				}
-			} catch (IOException | FormatException e) {
-				Log.d(TAG, "Couldn't create message", e);
+				nForm.connect();
+				nForm.format(message);
+				nForm.close();
+			} else {
+				ndefTag.connect();
+				ndefTag.writeNdefMessage(message);
+				ndefTag.close();
 			}
+			return true;
+		} catch (IOException | FormatException e) {
+			Log.d(TAG, "Couldn't create message", e);
+			return false;
 		}
 	}
 
