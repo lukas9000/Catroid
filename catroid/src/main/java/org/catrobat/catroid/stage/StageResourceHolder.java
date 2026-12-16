@@ -36,6 +36,8 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
 
+import androidx.annotation.VisibleForTesting;
+
 import org.catrobat.catroid.ProjectManager;
 import org.catrobat.catroid.R;
 import org.catrobat.catroid.bluetooth.base.BluetoothDevice;
@@ -79,6 +81,13 @@ public class StageResourceHolder implements GatherCollisionInformationTask.OnPol
 
 	private static final int REQUEST_CONNECT_DEVICE = 1000;
 	private static final int REQUEST_GPS = 1;
+
+	private static volatile boolean skipNetworkCheckForTests = false;
+
+	@VisibleForTesting
+	public static void setSkipNetworkCheckForTests(boolean skip) {
+		skipNetworkCheckForTests = skip;
+	}
 
 	private Brick.ResourcesSet requiredResourcesSet;
 	private int requiredResourceCounter;
@@ -299,7 +308,7 @@ public class StageResourceHolder implements GatherCollisionInformationTask.OnPol
 		}
 
 		if (requiredResourcesSet.contains(Brick.NETWORK_CONNECTION)) {
-			if (!Utils.isNetworkAvailable(stageActivity)) {
+			if (!Utils.isNetworkAvailable(stageActivity) && !skipNetworkCheckForTests) {
 				new AlertDialog.Builder(new ContextThemeWrapper(stageActivity, R.style.Theme_AppCompat_Dialog))
 						.setTitle(R.string.error_no_network_title)
 						.setPositiveButton(R.string.preference_title, (dialog, whichButton) -> {
