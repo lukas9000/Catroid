@@ -35,6 +35,7 @@ import org.catrobat.catroid.io.StorageOperations
 import org.catrobat.catroid.io.asynctask.loadProject
 import org.catrobat.catroid.io.asynctask.unzipAndImportProjects
 import org.catrobat.catroid.stage.StageActivity
+import org.catrobat.catroid.stage.StageResourceHolder
 import org.catrobat.catroid.stage.TestResult
 import org.catrobat.catroid.test.utils.TestUtils
 import org.junit.After
@@ -84,6 +85,16 @@ class CatrobatTestRunner {
          * Without the argument nothing is added.
          */
         private const val CLT_TRUST_DOMAINS_ARGUMENT = "cltTrustDomains"
+
+        /**
+         * Optional instrumentation argument to skip Catroid's stage network
+         * availability check for offline station runs, e.g.:
+         *   -e cltSkipNetworkCheck=true
+         *
+         * The CLTs then reach their trusted loopback gateway without an
+         * active network transport. Without the argument nothing changes.
+         */
+        private const val CLT_SKIP_NETWORK_CHECK_ARGUMENT = "cltSkipNetworkCheck"
 
         /**
          * Optional instrumentation argument with a comma separated list of
@@ -168,6 +179,7 @@ class CatrobatTestRunner {
     @Throws(Exception::class)
     fun setUp() {
         applyTrustedDomains()
+        applyNetworkCheckOverride()
         grantPermissions()
 
         val projectName = assetName.replace(Constants.CATROBAT_EXTENSION, "")
@@ -250,10 +262,20 @@ class CatrobatTestRunner {
             .forEach { TrustedDomainManager.addToUserTrustList(it) }
     }
 
+    private fun applyNetworkCheckOverride() {
+        val skip = InstrumentationRegistry.getArguments()
+            .getString(CLT_SKIP_NETWORK_CHECK_ARGUMENT)
+            ?.trim()
+            ?.toBoolean()
+            ?: false
+        StageResourceHolder.setSkipNetworkCheckForTests(skip)
+    }
+
     @After
     @Throws(IOException::class)
     fun tearDown() {
         finishStage()
+        StageResourceHolder.setSkipNetworkCheckForTests(false)
         StorageOperations.deleteDir(Constants.CACHE_DIRECTORY)
         TestUtils.deleteProjects(assetName.replace(Constants.CATROBAT_EXTENSION, ""))
     }
